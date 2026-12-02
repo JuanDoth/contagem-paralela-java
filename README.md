@@ -1,8 +1,8 @@
 # Análise comparativa de algoritmos de contagem de palavras: Serial × CPU paralela × GPU (OpenCL)
 
 **Disciplina:** Computação Concorrente e Paralela
-**Dupla:** _Nome 1_ e _Nome 2_
-**Projeto no GitHub:** https://github.com/SEU_USUARIO/SEU_REPOSITORIO
+**Entegrante:** Juan Doth Camerino Costa Coelho
+**Projeto no GitHub:** https://github.com/JuanDoth/contagem-paralela-java
 
 ---
 
