@@ -1,0 +1,6 @@
+out/
+dados/zipf_*.txt
+dados/uniforme_*.txt
+*.class
+.idea/
+*.iml
