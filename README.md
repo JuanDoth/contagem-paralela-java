@@ -1,15 +1,17 @@
 # Análise comparativa de algoritmos de contagem de palavras: Serial × CPU paralela × GPU (OpenCL)
 
-**Disciplina:** Computação Concorrente e Paralela
-**Integrante:** Juan Doth Camerino Costa Coelho
-**Matrícula:** 2417203
+**Disciplina:** Computação Concorrente e Paralela  
+**Integrante:** Juan Doth Camerino Costa Coelho  
+**Matrícula:** 2417203  
 **Projeto no GitHub:** https://github.com/JuanDoth/contagem-paralela-java
 
 ---
 
 ## Resumo
 
-Este trabalho compara o desempenho de três implementações em Java de uma mesma tarefa — contar quantas vezes uma palavra aparece em um arquivo de texto: (1) uma versão **serial** na CPU, (2) uma versão **paralela na CPU** com *pool* de threads e (3) uma versão **paralela na GPU** com OpenCL (biblioteca JOCL 2.0.4). Foram variados o tamanho e a natureza dos textos, o número de threads e o tamanho do *work-group* da GPU. Cada configuração foi executada várias vezes (uma execução de aquecimento descartada + amostras medidas), os tempos foram gravados em arquivos CSV e os resultados foram resumidos em tabelas e gráficos (média, desvio padrão, *speedup*).
+Este trabalho compara o desempenho de três implementações em Java de uma mesma tarefa — contar quantas vezes uma palavra aparece em um arquivo de texto: (1) uma versão **serial** na CPU (`SerialCPU`), (2) uma versão **paralela na CPU** com *pool* de threads (`ParallelCPU`) e (3) uma versão **paralela na GPU** com OpenCL, usando a biblioteca JOCL 2.0.4 (`ParallelGPU`). Foram usados 8 textos entre 100 KB e 50 MB (3 livros reais e 5 textos sintéticos de naturezas diferentes), variando também o número de threads (1 a 16) e o tamanho do *work-group* da GPU (32 a 256). Cada configuração foi medida 5 vezes, após uma execução de aquecimento descartada, e os dados foram gravados em CSV, resumidos em tabelas e gráficos.
+
+Nos testes, feitos em um notebook com Intel Core i5-1334U (12 threads) e GPU integrada Intel Iris Xe, a **GPU foi a mais rápida em 7 dos 8 textos**, com *speedup* de até **6,93x** sobre a versão serial. A CPU paralela chegou a **4,07x**, com melhor desempenho perto de 12 threads (o número de núcleos lógicos). No texto de 100 KB o trabalho é tão pequeno que a CPU com 2 threads venceu a GPU, e com 8 ou mais threads a CPU ficou **mais lenta que a versão serial**. O tamanho do *work-group* teve pouca influência, e o kernel da GPU respondeu por cerca de 43% a 62% do tempo total dela; o restante é transferência de dados e demais custos. Todas as versões e configurações retornaram exatamente a mesma contagem em todos os arquivos.
 
 ## Introdução
 
@@ -103,42 +105,146 @@ Windows: use `build.bat` e `run.bat` com os mesmos argumentos.
 
 Exemplo de saída do modo `contar` (formato pedido no enunciado):
 ```text
-SerialCPU: 66 ocorrências em 133.00 ms
-ParallelCPU: 66 ocorrências em 82.00 ms
-ParallelGPU: 66 ocorrências em 27.00 ms
+SerialCPU: 20769 ocorrências em 18.83 ms
+ParallelCPU: 20769 ocorrências em 10.13 ms
+ParallelGPU: 20769 ocorrências em 3.51 ms
 ```
-*(valores ilustrativos do formato; os reais dependem da máquina)*
+*(saída real de `run.bat contar dados\DonQuixote-388208.txt que`, uma única execução; os tempos dependem da máquina. As medições do trabalho estão na seção Resultados e Discussão.)*
 
 Se não houver GPU/OpenCL, o programa avisa e executa apenas as versões de CPU; nesse caso o gráfico 3 e as colunas da GPU **não** são gerados (nada é preenchido com dados fictícios). Para testar o kernel em um dispositivo OpenCL que não seja GPU, use `-Dopencl.tipo=ALL`.
 
 ## Resultados e Discussão
 
-> **PREENCHER com os números da SUA máquina.** Rode `./run.sh benchmark dados a 5` e cole aqui o conteúdo de `resultados/RESULTADOS.md` (ambiente, tabelas) e os gráficos de `resultados/graficos/`. Os CSVs completos ficam em `resultados/`. Os números **não** foram preenchidos de antemão para não apresentar medidas que não foram feitas na máquina do grupo.
+Todos os números abaixo vêm de uma única execução completa do programa (`run.bat benchmark dados a 5`) no ambiente descrito a seguir. Os dados completos estão no repositório: [`resultados/RESULTADOS.md`](resultados/RESULTADOS.md) (todas as tabelas), [`resultados/medicoes.csv`](resultados/medicoes.csv) (todas as amostras) e [`resultados/resumo.csv`](resultados/resumo.csv) (média, desvio padrão, mínimo, máximo e *speedup*). A palavra buscada foi `a`, escolhida por aparecer nos três livros (espanhol e inglês) e nos textos sintéticos. Nas tabelas, o tempo é a média de 5 amostras em milissegundos, seguida do desvio padrão (±), e *speedup* é o tempo médio serial dividido pelo tempo médio da configuração.
 
-**Ambiente:** _CPU, nº de núcleos, RAM, GPU, SO, versão do Java._
+### Ambiente de teste
 
-**Gráfico 1 — tempo médio por arquivo (Serial × CPU × GPU):**
-`![](resultados/graficos/01_tempo_por_arquivo.png)`
+| Item | Especificação |
+|---|---|
+| Processador | Intel Core i5-1334U, 13ª geração: 10 núcleos e 12 processadores lógicos (2 núcleos de desempenho com hyper-threading e 8 de eficiência, conforme a especificação do processador), 1,30 GHz de base, cache L3 de 12 MB |
+| Memória RAM | 16 GB DDR4 (15,7 GB utilizáveis), 2667 MT/s |
+| GPU | Intel Iris Xe Graphics (integrada, compartilha a memória com a CPU), via OpenCL |
+| Sistema operacional | Windows 11 (amd64) |
+| Java | 25.0.1, com 4096 MB de memória máxima para a JVM (`-Xmx4g`) |
+| JOCL | 2.0.4 |
 
-**Gráfico 2 — speedup da CPU paralela × nº de threads:**
-`![](resultados/graficos/02_speedup_threads.png)`
+### Verificação de correção
 
-**Gráfico 3 — GPU: tempo × tamanho do work-group** (só existe se a GPU foi usada):
-`![](resultados/graficos/03_gpu_local_size.png)`
+O comando `run.bat verificar` executou 1.803 casos de teste (palavras com maiúsculas, pontuação, acentos como `ação` e `coração`, palavra no início e no fim do texto e palavras cruzando as fronteiras dos blocos de 256 bytes da GPU) e obteve **0 falhas** em `SerialCPU`, `ParallelCPU` e `ParallelGPU`, terminando com "VERIFICAÇÃO OK". Além disso, o benchmark confere, a cada execução, que todas as amostras de todas as configurações contaram o mesmo valor que a execução serial do mesmo arquivo; isso ocorreu em todos os 8 arquivos. Portanto, as diferenças abaixo são apenas de desempenho, não de resultado.
 
-### Roteiro de discussão (confirme/refute com os seus dados)
+### Textos usados
 
-- **Arquivos pequenos:** espera-se que o serial vença ou empate, pois o custo de criar threads e, principalmente, de copiar o texto para a GPU é maior que o próprio trabalho.
-- **Arquivos grandes:** espera-se *speedup* crescente na CPU até aproximadamente o nº de núcleos físicos; acima disso, o ganho estabiliza ou cai (oversubscription, memória compartilhada).
-- **GPU:** compare o **tempo total** com o **tempo só do kernel**. Uma grande diferença indica que a transferência pela PCIe domina; nesse caso a GPU só compensa em textos grandes ou se o texto já estivesse na memória da GPU.
-- **Natureza dos dados:** compare `zipf_10MB` × `uniforme_10MB` (mesmo tamanho). Diferenças vêm de quantas palavras casam e do comprimento das palavras, que afetam as ramificações do laço.
-- **Variabilidade:** relacione o desvio padrão com o tamanho da entrada (medidas curtas são mais ruidosas).
-- **Zipf × uniforme:** a palavra buscada é muito mais rara no texto uniforme, então a diferença de tempo mistura a natureza do texto com o número de ocorrências; discuta os dois fatores.
-- **Limitações:** a medição inclui criação do pool de threads; o pré-processamento do texto não é cronometrado; testes feitos em uma única máquina.
+| Arquivo | Tamanho | Natureza |
+|---|---:|---|
+| `zipf_100KB`, `zipf_1MB`, `zipf_10MB`, `zipf_50MB` | 100 KB a 50 MB | sintético; palavras comuns muito mais frequentes que as raras, como em textos reais |
+| `uniforme_10MB` | 10 MB | sintético; todas as palavras do vocabulário com a mesma probabilidade |
+| `Dracula-165307` | 870 KB | livro real (inglês) |
+| `MobyDick-217452` | 1,2 MB | livro real (inglês) |
+| `DonQuixote-388208` | 2,1 MB | livro real (espanhol) |
+
+Os textos sintéticos são gerados de forma reprodutível por `run.bat gerar` (semente fixa) e por isso não são versionados no repositório.
+
+### Gráfico 1 — Tempo médio por arquivo (Serial × CPU × GPU)
+
+![Gráfico 1: tempo médio por arquivo](resultados/graficos/01_tempo_por_arquivo.png)
+
+O gráfico mostra, para cada texto (do menor para o maior), o tempo médio do `SerialCPU`, do `ParallelCPU` com 12 threads, do `ParallelGPU` com *work-group* 64 (tempo total) e o tempo só do kernel da GPU. O eixo vertical está em **escala logarítmica** (cada linha de grade vale 10x a anterior) e as barras de erro indicam o desvio padrão. Os mesmos valores em tabela:
+
+| Arquivo | Tamanho | SerialCPU (ms) | ParallelCPU 12 threads (ms) | Speedup | ParallelGPU local=64 (ms) | Speedup |
+|---|---:|---:|---:|---:|---:|---:|
+| zipf_100KB | 100 KB | 0,860 ± 0,145 | 1,463 ± 0,148 | 0,59x | 0,644 ± 0,078 | 1,34x |
+| Dracula-165307 | 870 KB | 2,633 ± 0,594 | 2,082 ± 0,533 | 1,26x | 0,799 ± 0,138 | 3,29x |
+| zipf_1MB | 1,0 MB | 3,678 ± 0,105 | 2,038 ± 0,156 | 1,80x | 0,985 ± 0,101 | 3,74x |
+| MobyDick-217452 | 1,2 MB | 3,167 ± 0,126 | 1,820 ± 0,170 | 1,74x | 0,967 ± 0,481 | 3,28x |
+| DonQuixote-388208 | 2,1 MB | 6,027 ± 0,091 | 2,720 ± 0,213 | 2,22x | 1,622 ± 0,326 | 3,72x |
+| zipf_10MB | 10,0 MB | 36,193 ± 0,134 | 8,890 ± 0,866 | 4,07x | 5,274 ± 0,314 | 6,86x |
+| uniforme_10MB | 10,0 MB | 27,754 ± 0,320 | 7,552 ± 0,626 | 3,68x | 4,534 ± 0,139 | 6,12x |
+| zipf_50MB | 50,0 MB | 182,693 ± 2,600 | 71,056 ± 3,372 | 2,57x | 34,718 ± 4,683 | 5,26x |
+
+A GPU (tempo total) foi mais rápida que o serial e que a CPU com 12 threads em todos os arquivos. A diferença cresce com o tamanho: em 50 MB, o serial levou 182,7 ms, a CPU 71,1 ms e a GPU 34,7 ms. Para ver a melhor configuração de cada método (e não só as duas fixas do gráfico):
+
+| Arquivo | Melhor ParallelCPU | Speedup | Melhor ParallelGPU | Speedup | Mais rápido |
+|---|---|---:|---|---:|---|
+| zipf_100KB | 2 threads: 0,480 ms | 1,79x | local=128: 0,641 ms | 1,34x | **ParallelCPU (2 threads)** |
+| Dracula-165307 | 8 threads: 1,748 ms | 1,51x | local=256: 0,795 ms | 3,31x | **ParallelGPU** |
+| zipf_1MB | 8 ou 12 threads: 2,038 ms | 1,80x | local=128: 0,971 ms | 3,79x | **ParallelGPU** |
+| MobyDick-217452 | 12 threads: 1,820 ms | 1,74x | local=64: 0,967 ms | 3,28x | **ParallelGPU** |
+| DonQuixote-388208 | 12 threads: 2,720 ms | 2,22x | local=128: 1,090 ms | 5,53x | **ParallelGPU** |
+| zipf_10MB | 12 threads: 8,890 ms | 4,07x | local=32: 5,220 ms | 6,93x | **ParallelGPU** |
+| uniforme_10MB | 16 threads: 7,107 ms | 3,91x | local=64: 4,534 ms | 6,12x | **ParallelGPU** |
+| zipf_50MB | 12 threads: 71,056 ms | 2,57x | local=128: 31,675 ms | 5,77x | **ParallelGPU** |
+
+Pontos importantes:
+
+- **Texto muito pequeno (100 KB):** o trabalho dura menos de 1 ms, então o custo de criar threads e de preparar a GPU pesa. A CPU com 12 threads ficou **mais lenta que o serial** (0,59x), e a vencedora foi a CPU com 2 threads (0,480 ms), à frente da GPU (0,641 ms).
+- **A partir de cerca de 1 MB:** a GPU passa a ser a mais rápida, com *speedup* de 3x a 7x, e a CPU paralela mantém 1,7x a 4x.
+- **Maior speedup do experimento:** 6,93x da GPU (`local=32`) em `zipf_10MB`; entre as CPUs, 4,07x com 12 threads no mesmo arquivo.
+- **Tempos absolutos são pequenos:** mesmo em 50 MB o serial levou menos de 0,2 s. Para esta tarefa, o paralelismo só dá ganhos que um usuário notaria em textos muito maiores ou em muitas buscas repetidas.
+
+### Gráfico 2 — Speedup da CPU paralela × número de threads
+
+![Gráfico 2: speedup da CPU paralela](resultados/graficos/02_speedup_threads.png)
+
+Cada linha é um texto e mostra quanto a versão paralela foi mais rápida que a serial (valor 1 = igual; abaixo de 1 = mais lenta) conforme o número de threads aumenta. Valores de alguns textos:
+
+| Arquivo | 1 | 2 | 4 | 8 | 12 | 16 |
+|---|---:|---:|---:|---:|---:|---:|
+| `zipf_100KB` | 1,04x | 1,79x | 1,25x | 0,36x | 0,59x | 0,46x |
+| `zipf_10MB` | 0,88x | 1,40x | 2,47x | 3,60x | 4,07x | 3,94x |
+| `uniforme_10MB` | 0,99x | 1,80x | 2,50x | 2,91x | 3,68x | 3,91x |
+| `zipf_50MB` | 0,99x | 1,84x | 1,61x | 2,26x | 2,57x | 2,08x |
+
+- **Com 1 thread** o resultado é praticamente igual ao serial (0,88x a 1,04x): a diferença é o custo de criar o *pool*.
+- **Textos grandes (10 MB):** o *speedup* cresce até cerca de 12 threads, que é o número de núcleos lógicos do processador, e depois estabiliza ou cai (16 threads ficou igual ou pior que 12 na maioria dos arquivos).
+- **Ganho bem abaixo do ideal:** com 12 threads o máximo foi 4,07x, longe de 12x. Há três razões prováveis: o processador mistura 2 núcleos de desempenho com 8 de eficiência (mais lentos), os núcleos lógicos do hyper-threading não equivalem a núcleos completos, e a tarefa percorre uma grande quantidade de bytes, o que a deixa limitada pela velocidade da memória. Essas são explicações plausíveis, não medidas separadamente neste trabalho.
+- **Texto de 50 MB com speedup menor que o de 10 MB** (2,57x contra 4,07x): uma hipótese é que o texto de 10 MB cabe quase todo no cache L3 de 12 MB, enquanto o de 50 MB depende mais da memória principal. Isso não foi testado.
+- **Texto pequeno (100 KB):** com 8 ou mais threads o resultado é pior que o serial, porque o custo de criar e coordenar threads supera o trabalho. Há também muita variação nesse ponto (com 8 threads, 2,415 ± 2,736 ms).
+
+### Gráfico 3 — GPU: tempo × tamanho do work-group
+
+![Gráfico 3: GPU e tamanho do work-group](resultados/graficos/03_gpu_local_size.png)
+
+O gráfico mostra o tempo total da GPU para *work-groups* de 32, 64, 128 e 256 em cada texto (escala logarítmica). As linhas ficam **quase horizontais**: o tamanho do *work-group* tem pouca influência. Em `zipf_10MB`, por exemplo, os tempos ficaram entre 5,220 e 5,573 ms (cerca de 7% de diferença) e, em `zipf_50MB`, entre 31,675 ms (`local=128`) e 38,183 ms (`local=32`), mas esse último tem desvio de 5,959 ms. O melhor valor mudou de arquivo para arquivo (32, 64, 128 ou 256), sem um vencedor consistente, o que indica que as diferenças estão perto do ruído de medição. Uma explicação provável é que cada *work-item* processa 256 bytes de forma independente, sem memória local nem sincronização, de modo que o tamanho do grupo só altera como o trabalho é agendado.
+
+Também foi separado o tempo do kernel do tempo total da GPU (com `local=64`):
+
+| Arquivo | Tempo total (ms) | Só kernel (ms) | Kernel / total | Transferência e demais custos |
+|---|---:|---:|---:|---:|
+| zipf_100KB | 0,644 | 0,358 | 56% | 44% |
+| Dracula-165307 | 0,799 | 0,367 | 46% | 54% |
+| zipf_1MB | 0,985 | 0,428 | 43% | 57% |
+| MobyDick-217452 | 0,967 | 0,573 | 59% | 41% |
+| DonQuixote-388208 | 1,622 | 0,889 | 55% | 45% |
+| zipf_10MB | 5,274 | 3,248 | 62% | 38% |
+| uniforme_10MB | 4,534 | 2,715 | 60% | 40% |
+| zipf_50MB | 34,718 | 18,659 | 54% | 46% |
+
+O kernel representa entre cerca de 43% e 62% do tempo total; o restante é cópia do texto para a GPU, criação dos *buffers*, leitura dos resultados parciais e soma no processador. Comparando apenas o kernel com o serial, o ganho seria de aproximadamente 10x em 50 MB (182,7 ms contra 18,7 ms) e 11x em `zipf_10MB`, contra 5,3x e 6,9x quando se conta o tempo total. Ou seja, a transferência consome uma parte importante do ganho. Como a Iris Xe é integrada e divide a memória com a CPU, esse custo tende a ser menor do que seria em uma GPU dedicada, ligada por PCIe.
+
+### Natureza dos textos: Zipf × uniforme × livros reais
+
+Em 10 MB (mesmo tamanho), o texto Zipf foi mais lento que o uniforme em todos os métodos: serial 36,193 ms contra 27,754 ms (cerca de 30% a mais), CPU com 12 threads 8,890 ms contra 7,552 ms e GPU com `local=64` 5,274 ms contra 4,534 ms. A ordem dos métodos, porém, não mudou: a GPU foi a mais rápida, depois a CPU paralela e por último o serial, com *speedups* parecidos (CPU 4,07x e 3,68x; GPU 6,86x e 6,12x). **Atenção:** essa comparação mistura dois fatores, pois a palavra `a` aparece 242.488 vezes no texto Zipf e só 14.372 vezes no uniforme, e os textos também diferem na quantidade de palavras curtas. Os experimentos realizados não separam esses efeitos. Os livros reais (0,9 a 2,1 MB) tiveram o mesmo comportamento geral dos textos sintéticos de tamanho semelhante.
+
+### Limitações
+
+- Todos os testes foram feitos em **uma única máquina** (notebook, GPU integrada), em ambiente sem isolamento (sistema operacional e outros programas ativos), portanto os valores absolutos mudam de máquina para máquina, e os *speedups* de uma GPU dedicada seriam diferentes.
+- Nos textos pequenos, as medições duram poucos milissegundos e o ruído pesa; por isso as conclusões principais se baseiam nos textos de 10 MB e 50 MB.
+- A tabela de "melhor configuração" escolhe, depois da medição, a melhor entre várias configurações, o que favorece levemente o resultado de cada método.
+- O tempo medido não inclui a leitura do arquivo nem o pré-processamento do texto (minúsculas e remoção de pontuação), que na prática também custam; a inicialização do OpenCL também não é contada. Já o tempo do `ParallelCPU` inclui a criação do *pool* de threads.
+- Foi buscada uma única palavra (`a`); outras palavras (mais longas ou mais raras) podem ter outro comportamento.
 
 ## Conclusão
 
-> **PREENCHER** após os testes: qual meio de processamento foi melhor para cada faixa de tamanho, qual foi o *speedup* máximo da CPU e da GPU, o ponto de equilíbrio (tamanho a partir do qual o paralelismo compensa) e o efeito do número de threads e do tamanho do work-group.
+O trabalho implementou e comparou três formas de contar palavras (serial, CPU paralela e GPU com OpenCL), todas com resultados idênticos, confirmados por 1.803 casos de teste e pela conferência automática em cada execução. Com base nos testes feitos neste computador:
+
+- **Qual meio é melhor:** a **GPU** foi a mais rápida em 7 dos 8 textos (de 870 KB a 50 MB), com *speedup* entre 3,3x e 6,9x sobre o serial. Em 100 KB, a **CPU com 2 threads** venceu. A CPU paralela com um número adequado de threads superou o serial em todos os textos a partir de cerca de 1 MB (1,7x a 4,1x).
+- **Efeito do tamanho do texto:** quanto maior o texto, maior o ganho do paralelismo. Em textos muito pequenos (cerca de 100 KB) os custos fixos (criar threads, preparar a GPU) dominam, e usar muitas threads é pior do que não paralelizar.
+- **Efeito do número de núcleos/threads:** o melhor desempenho ficou perto do número de núcleos lógicos (8 a 12 threads); passar disso (16) não ajudou. O ganho máximo da CPU (4,07x) ficou bem abaixo do ideal de 12x, o que é compatível com um processador de núcleos mistos e com o limite de memória.
+- **Efeito do work-group da GPU:** pequeno; não houve um tamanho melhor de forma consistente.
+- **Custo da GPU:** só 43% a 62% do tempo total da GPU é o kernel; o restante é transferência e demais custos, que reduzem o ganho de cerca de 10x (só kernel) para cerca de 5x a 7x (total).
+- **Natureza dos textos:** não alterou a ordem entre os métodos; textos com muitas ocorrências da palavra e muitas palavras curtas foram mais lentos, mas o experimento não separa as duas causas.
+
+Em termos práticos, para esta tarefa o paralelismo só se justifica com textos de alguns megabytes ou mais (ou com muitas buscas repetidas), já que em textos pequenos o tempo é de poucos milissegundos de qualquer forma. Como trabalhos futuros, sugere-se repetir os testes em outras máquinas (inclusive com GPU dedicada), usar textos maiores, buscar várias palavras de uma só vez mantendo o texto na memória da GPU e incluir o tempo de leitura e de pré-processamento na medição.
 
 ## Referências
 
@@ -150,7 +256,7 @@ Se não houver GPU/OpenCL, o programa avisa e executa apenas as versões de CPU;
 
 ## Anexos — Códigos das implementações
 
-Repositório com o projeto completo: **https://github.com/SEU_USUARIO/SEU_REPOSITORIO**
+Repositório com o projeto completo: **https://github.com/JuanDoth/contagem-paralela-java**
 
 ### SerialCPU.java
 ```java
@@ -1504,4 +1610,3 @@ public class Main {
 public record Resultado(long ocorrencias, double tempoMs, double kernelMs) {
 }
 ```
-
